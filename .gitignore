@@ -1,0 +1,15 @@
+# Configuração real (nunca versionar)
+.env
+
+# Logs
+*.log*
+
+# Ambiente Python
+.venv/
+.venv*/
+venv/
+__pycache__/
+*.pyc
+
+# Relatórios gerados localmente
+relatorio_alertas_eventos_previa.pdf

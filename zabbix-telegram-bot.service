@@ -1,0 +1,15 @@
+[Unit]
+Description=Bot Telegram para status do Zabbix
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/zabbix-telegram-bot
+ExecStart=/opt/zabbix-telegram-bot/venv/bin/python bot.py
+Restart=always
+RestartSec=5
+User=SEU_USUARIO
+
+[Install]
+WantedBy=multi-user.target

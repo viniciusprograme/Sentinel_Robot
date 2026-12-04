@@ -1,0 +1,24 @@
+[
+  {
+    "nome": "Google",
+    "url": "https://www.google.com"
+  },
+  {
+    "nome": "Example",
+    "url": "http://example.com"
+  },
+  {
+    "nome": "GitHub",
+    "url": "https://github.com"
+  },
+  {
+    "nome": "Cloudflare",
+    "url": "https://www.cloudflare.com",
+    "timeout": 5
+  },
+  {
+    "nome": "Certificado inválido (teste)",
+    "url": "https://self-signed.badssl.com",
+    "ssl": false
+  }
+]
