@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Depurar bot Telegram",
+      "type": "debugpy",
+      "request": "launch",
+      "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "program": "${workspaceFolder}\\bot.py",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "envFile": "${workspaceFolder}\\.env",
+      "env": {
+        "DB_PATH": "${workspaceFolder}\\data\\bot.db"
+      },
+      "justMyCode": true,
+      "subProcess": false,
+      "stopOnEntry": false
+    }
+  ]
+}

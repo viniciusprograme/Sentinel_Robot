@@ -1,6 +1,7 @@
 """Envio centralizado de alertas para o supergrupo e seus tópicos."""
 import asyncio
 import logging
+from datetime import timedelta
 
 from telegram import LinkPreviewOptions
 from telegram.error import BadRequest, Forbidden, RetryAfter
@@ -40,23 +41,40 @@ async def enviar(bot, chat_id: int, thread_id: int | None, texto: str) -> bool:
         for tentativa in range(3):
             try:
                 await bot.send_message(**argumentos)
+                if destino in _DESTINOS_COM_ERRO:
+                    _DESTINOS_COM_ERRO.discard(destino)
+                    log.info(
+                        "Envio de alerta recuperado para chat=%s tópico=%s.",
+                        destino[0], destino[1],
+                    )
                 break
             except RetryAfter as e:
+                espera = (
+                    e.retry_after.total_seconds()
+                    if isinstance(e.retry_after, timedelta)
+                    else float(e.retry_after)
+                )
                 if tentativa == 2:
                     log.error(
                         "Alerta para chat=%s tópico=%s falhou após 3 tentativas "
-                        "por limite de envio.",
-                        destino[0], destino[1],
+                        "por limite de envio (aguardo informado: %.1fs): %s",
+                        destino[0], destino[1], espera, e,
                     )
                     return False
-                await asyncio.sleep(float(e.retry_after))
+                log.warning(
+                    "Limite de envio para chat=%s tópico=%s; "
+                    "tentativa %s/3, aguardando %.1fs: %s",
+                    destino[0], destino[1], tentativa + 1, espera, e,
+                )
+                await asyncio.sleep(espera)
             except (Forbidden, BadRequest) as e:
                 if destino not in _DESTINOS_COM_ERRO:
                     _DESTINOS_COM_ERRO.add(destino)
                     log.error(
-                        "Alerta não enviado para chat=%s tópico=%s; "
-                        "verifique ALERT_CHAT_ID e o tópico configurado: %s",
-                        destino[0], destino[1], e,
+                        "Telegram rejeitou alerta para chat=%s tópico=%s "
+                        "(%s); verifique o destino, o tópico e as permissões "
+                        "do bot: %s",
+                        destino[0], destino[1], type(e).__name__, e,
                     )
                 return False
             except Exception:

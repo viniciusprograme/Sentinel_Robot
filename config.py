@@ -51,7 +51,7 @@ ALERT_THREAD_HTTP = _parse_optional_id("ALERT_THREAD_HTTP")
 if ALERT_CHAT_ID is None:
     log.warning("ALERT_CHAT_ID não configurado; alertas automáticos desativados.")
 
-# Os horários seguem o fuso local do processo; o Docker define São Paulo.
+# Os horários seguem o fuso local do processo.
 HTTP_ALERT_QUIET_START = _parse_horario("HTTP_ALERT_QUIET_START", "22:00")
 HTTP_ALERT_QUIET_END = _parse_horario("HTTP_ALERT_QUIET_END", "06:00")
 if HTTP_ALERT_QUIET_START == HTTP_ALERT_QUIET_END:

@@ -22,6 +22,7 @@ from config import (
     NOTIFICAR_SEVERIDADE_MINIMA,
 )
 from logging_config import log
+from db import get_zabbix_baseline, set_zabbix_baseline
 
 
 # ------------------------------------------------ Helpers de erro
@@ -179,12 +180,18 @@ def get_eventos_text(horas: int = EVENTOS_HORAS, limite: int = EVENTOS_LIMITE) -
 
 
 # ------------------------------------------------ Push de novos problemas
-ULTIMO_EVENTID: str = "0"
+ULTIMO_EVENTID: str = get_zabbix_baseline() or "0"
 
 
 def inicializar_eventos() -> None:
-    """Baseline no startup: pega o maior eventid atual."""
+    """Restaura o baseline salvo ou inicializa com o maior eventid atual."""
     global ULTIMO_EVENTID
+    baseline_salvo = get_zabbix_baseline()
+    if baseline_salvo is not None:
+        ULTIMO_EVENTID = baseline_salvo
+        log.info("Zabbix push: baseline restaurado eventid=%s", ULTIMO_EVENTID)
+        return
+
     eventos = zabbix_call(
         "event.get",
         {
@@ -197,6 +204,7 @@ def inicializar_eventos() -> None:
     )
     if eventos:
         ULTIMO_EVENTID = eventos[0]["eventid"]
+    set_zabbix_baseline(ULTIMO_EVENTID)
     log.info("Zabbix push: baseline eventid=%s", ULTIMO_EVENTID)
 
 
@@ -232,8 +240,15 @@ def formatar_problema(ev: dict) -> Optional[str]:
     )
 
 
-async def checar_novos_problemas(app: Application) -> None:
+async def _atualizar_baseline(eventid: str) -> None:
     global ULTIMO_EVENTID
+    if int(eventid) <= int(ULTIMO_EVENTID):
+        return
+    await asyncio.to_thread(set_zabbix_baseline, eventid)
+    ULTIMO_EVENTID = eventid
+
+
+async def checar_novos_problemas(app: Application) -> None:
     try:
         novos = await asyncio.to_thread(buscar_novos_problemas)
     except Exception as e:
@@ -241,20 +256,25 @@ async def checar_novos_problemas(app: Application) -> None:
         return
 
     for ev in novos:
-        if int(ev["eventid"]) > int(ULTIMO_EVENTID):
-            ULTIMO_EVENTID = ev["eventid"]
-
         texto = formatar_problema(ev)
         if texto is None:
+            await _atualizar_baseline(ev["eventid"])
             continue
+
         log.info(
             "Push Zabbix: eventid=%s severity=%s name=%s",
             ev["eventid"], ev["severity"], ev["name"],
         )
-        if ALERT_CHAT_ID is not None:
-            await enviar(
-                app.bot, ALERT_CHAT_ID, ALERT_THREAD_ZABBIX, texto
-            )
+        if ALERT_CHAT_ID is None:
+            await _atualizar_baseline(ev["eventid"])
+            continue
+
+        enviado = await enviar(
+            app.bot, ALERT_CHAT_ID, ALERT_THREAD_ZABBIX, texto
+        )
+        if not enviado:
+            break
+        await _atualizar_baseline(ev["eventid"])
 
 
 async def loop_eventos(app: Application) -> None:

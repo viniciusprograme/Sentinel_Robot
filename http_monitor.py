@@ -22,8 +22,9 @@ from config import (
 from logging_config import log
 from notify import enviar
 from email_report import enviar_resumo_email
+from db import get_link_state, set_link_state
 
-FALHAS_PARA_ALERTA = 2
+FALHAS_PARA_ALERTA = 1
 SUCESSOS_PARA_RECUPERAR = 1
 
 SESSION = requests.Session()
@@ -45,6 +46,46 @@ ULTIMA_CHECAGEM: Optional[datetime] = None
 FALHAS_CONSECUTIVAS: dict[str, int] = {}
 SUCESSOS_CONSECUTIVOS: dict[str, int] = {}
 TRANSICOES_QUIETAS: list[dict] = []
+
+
+def _restaurar_estados_salvos() -> None:
+    global ULTIMA_CHECAGEM
+    verificacoes = []
+
+    for link in LINKS:
+        nome = link["nome"]
+        salvo = get_link_state(nome)
+        if salvo is None:
+            continue
+        if salvo.url != link["url"]:
+            log.info(
+                "Estado salvo ignorado para %s: a URL configurada mudou.",
+                nome,
+            )
+            continue
+
+        agora = datetime.now()
+        ESTADO[nome] = ResultadoLink(
+            up=salvo.status,
+            codigo=salvo.codigo,
+            ms=salvo.ms,
+            erro=salvo.erro,
+            desde=salvo.ultima_mudanca,
+            checado=salvo.ultima_verificacao or agora,
+        )
+        FALHAS_CONSECUTIVAS[nome] = salvo.falhas_consecutivas
+        SUCESSOS_CONSECUTIVOS[nome] = 0
+        if salvo.ultima_verificacao is not None:
+            verificacoes.append(salvo.ultima_verificacao)
+
+    if verificacoes:
+        ULTIMA_CHECAGEM = max(verificacoes)
+        log.info(
+            "Restaurado estado persistido de %d link(s).", len(verificacoes)
+        )
+
+
+_restaurar_estados_salvos()
 
 
 def em_janela_quieta(agora: Optional[datetime] = None) -> bool:
@@ -242,7 +283,7 @@ def registrar_resultado(nome: str, res: dict) -> Optional[dict]:
 
     if notificar:
         mudanca = {"nome": nome, "atual": ESTADO[nome], "anterior": anterior}
-        if ESTADO[nome].up:
+        if ESTADO[nome].up and anterior is not None:
             mudanca["duracao_fora"] = agora - anterior.desde
         return mudanca
     return None
@@ -257,7 +298,26 @@ async def checar_um(link: dict) -> Optional[dict]:
             "up": False, "codigo": None, "ms": None,
             "erro": "Erro inesperado",
         }
-    return registrar_resultado(link["nome"], res)
+    mudanca = registrar_resultado(link["nome"], res)
+    estado = ESTADO[link["nome"]]
+    try:
+        await asyncio.to_thread(
+            set_link_state,
+            link["nome"],
+            link["url"],
+            estado.up,
+            FALHAS_CONSECUTIVAS[link["nome"]],
+            estado.checado,
+            estado.desde,
+            estado.codigo,
+            estado.ms,
+            estado.erro,
+        )
+    except Exception:
+        log.exception(
+            "Não foi possível persistir o estado do link %s.", link["nome"]
+        )
+    return mudanca
 
 
 # ------------------------------------------------ Notificação / loop

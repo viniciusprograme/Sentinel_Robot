@@ -13,3 +13,6 @@ __pycache__/
 
 # Relatórios gerados localmente
 relatorio_alertas_eventos_previa.pdf
+
+# Banco de dados SQLite local
+data/
